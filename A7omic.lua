@@ -353,6 +353,11 @@ local iconAssets = {
     ["users"] = "rbxassetid://115398113982385",
     ["wifi"] = "rbxassetid://104669375183960",
     ["x"] = "rbxassetid://110786993356448",
+    -- dari set SF Symbols, buat tombol jendela
+    ["lock"] = "rbxassetid://123923738632161",
+    ["lock-open"] = "rbxassetid://94592053500197",
+    ["minus"] = "rbxassetid://133760664135962",
+    ["panel-left"] = "rbxassetid://83591086069052",
     ["zap"] = "rbxassetid://130551565616516",
 }
 local function loadLucide()
@@ -363,8 +368,47 @@ function Library:PreloadIcons()
     return loadLucide() ~= false
 end
 
+-- Extra icon sets by Footagesus. Files are read as text and never executed.
+Library.IconSetUrls = {
+    sf = "https://raw.githubusercontent.com/Footagesus/Icons/refs/heads/main/sfsymbols/dist/Icons.lua",
+    solar = "https://raw.githubusercontent.com/Footagesus/Icons/refs/heads/main/solar/dist/Icons.lua",
+}
+Library.IconSetAliases = { sfsymbols = "sf" }
+Library._iconSets = {}
+
+function Library._setIcon(prefix, name)
+    local loaded = Library._iconSets[prefix]
+    if loaded == nil then
+        local ok, result = pcall(function()
+            local path = "A7omic/icons_" .. prefix .. ".lua"
+            local cached = type(isfile) == "function" and type(readfile) == "function" and isfile(path)
+            local data = cached and readfile(path) or game:HttpGet(Library.IconSetUrls[prefix])
+            local set = {}
+            for key, image in data:gmatch('%["([^"]+)"%]%s*=%s*"(rbxassetid://%d+)"') do
+                set[key] = image
+            end
+            assert(next(set), "no icons in file")
+            if not cached and type(writefile) == "function" then
+                pcall(function()
+                    if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder("A7omic") then
+                        makefolder("A7omic")
+                    end
+                    writefile(path, data)
+                end)
+            end
+            return set
+        end)
+        if not ok then
+            warn("[A7omic] icon set " .. prefix .. " failed to load: " .. tostring(result))
+        end
+        loaded = ok and result or false
+        Library._iconSets[prefix] = loaded
+    end
+    return loaded and loaded[name] or nil
+end
+
 -- Numbers, digit strings and asset URLs are custom images; anything else is
--- a lucide name.
+-- a lucide name, or one from a set ("sf:airplane", "solar:pen-bold").
 local function assetId(value)
     if type(value) == "number" then
         return "rbxassetid://" .. string.format("%.0f", value)
@@ -393,6 +437,15 @@ local function resolveIcon(icon)
     if type(icon) ~= "string" then
         return nil
     end
+    local prefix, symbol = icon:match("^(%a+):(.+)$")
+    prefix = prefix and (Library.IconSetAliases[prefix] or prefix)
+    if prefix and Library.IconSetUrls[prefix] then
+        local image = Library._setIcon(prefix, symbol)
+        if not image then
+            warn("[A7omic] unknown icon: " .. icon)
+        end
+        return image
+    end
     local name = icon:gsub("^lucide:", "")
     local set = loadLucide()
     if not set then
@@ -409,7 +462,11 @@ local function resolveIcon(icon)
     elseif type(entry) == "string" then
         return entry
     end
-    warn("[A7omic] unknown lucide icon: " .. name)
+    local fallback = Library._setIcon("sf", name)
+    if fallback then
+        return fallback
+    end
+    warn("[A7omic] unknown icon: " .. name)
     return nil
 end
 
@@ -498,7 +555,7 @@ local function pruneTable(map, counted)
                 map[object] = nil
                 orphanMarks[object] = nil
                 if counted then
-                    bindingCount -= 1
+                    bindingCount = bindingCount - (1)
                 end
             else
                 orphanMarks[object] = true
@@ -537,7 +594,7 @@ local function bindColors(object, props)
                 if not bound then
                     bound = {}
                     themeBindings[object] = bound
-                    bindingCount += 1
+                    bindingCount = bindingCount + (1)
                     if bindingCount >= sweepAt then
                         sweepBindings()
                     end
@@ -599,7 +656,7 @@ local function driveTheme(duration)
     end
     local elapsed = 0
     themeDriver = RunService.Heartbeat:Connect(function(deltaTime)
-        elapsed += deltaTime
+        elapsed = elapsed + (deltaTime)
         if elapsed >= duration then
             themeDriver:Disconnect()
             themeDriver = nil
@@ -748,7 +805,7 @@ do
             if code ~= 32 and code ~= 10 then
                 break
             end
-            first += 1
+            first = first + (1)
         end
         while last >= first do
             local code = byte(text, last)
@@ -756,7 +813,7 @@ do
             if code ~= 32 and code ~= 10 and code ~= 33 and code ~= 44 and code ~= 46 and code ~= 58 and code ~= 63 then
                 break
             end
-            last -= 1
+            last = last - (1)
         end
         if last < first then
             return nil
@@ -781,7 +838,7 @@ do
             if hit ~= nil then
                 local index = 0
                 return before .. gsub(hit, "#", function()
-                    index += 1
+                    index = index + (1)
                     return numbers[index]
                 end) .. after
             end
@@ -873,7 +930,7 @@ do
                 if orphans[object] then
                     Bound[object] = nil
                     orphans[object] = nil
-                    Lang.Count -= 1
+                    Lang.Count = Lang.Count - (1)
                 else
                     orphans[object] = true
                 end
@@ -897,7 +954,7 @@ do
             end
         end
         Bound[inst] = state
-        Lang.Count += 1
+        Lang.Count = Lang.Count + (1)
         inst:GetPropertyChangedSignal(prop):Connect(function()
             local now = inst[prop]
             -- Our own write, or the same text again.
@@ -915,7 +972,7 @@ do
             end
             if Bound[inst] == nil then
                 Bound[inst] = state
-                Lang.Count += 1
+                Lang.Count = Lang.Count + (1)
             end
         end)
         if Lang.Count >= Lang.SweepAt then
@@ -2933,7 +2990,7 @@ function Tab:Dropdown(opts)
         end
         valueLabel.Text = trimmed()
         -- A picked value reads in full colour; "None" stays muted.
-        local picked = #options > 0 and (if multi then #value > 0 else value ~= nil)
+        local picked = #options > 0 and ((multi and #value > 0) or (not multi and value ~= nil))
         tween(valueLabel, { TextColor3 = picked and Theme.Text or Theme.Muted }, animate and 0.15 or 0)
         for _, button in ipairs(pool) do
             if button.Option ~= nil then
@@ -2956,12 +3013,12 @@ function Tab:Dropdown(opts)
         searchHolder.Visible = searchShown
         local top = 0
         if searchShown then
-            top += 38
+            top = top + (38)
         end
         actions.Position = UDim2.fromOffset(0, top)
         if multi and #options > 0 then
             actions.Visible = true
-            top += 34
+            top = top + (34)
         else
             actions.Visible = false
         end
@@ -3075,7 +3132,7 @@ function Tab:Dropdown(opts)
         arrow:Set(open)
         tween(chipStroke, { Color = open and Theme.Accent or Theme.Stroke, Transparency = open and 0.35 or 0 }, 0.2)
         tween(chip, { BackgroundColor3 = open and Theme.Surface or Theme.Background }, 0.2)
-        closeGeneration += 1
+        closeGeneration = closeGeneration + (1)
         if open then
             if window._closePopup and window._closePopup ~= self_._close then
                 window._closePopup()
@@ -4186,6 +4243,265 @@ function Tab:Stepper(opts)
     return finishElement(self, opts, self_, frame, "Stepper")
 end
 
+-- Money helpers for stat cards.
+Library.CurrencyNames = { "Beli", "C$", "Cash", "Money", "Coins", "Gems" }
+Library.CurrencyColor = Color3.fromRGB(110, 205, 140)
+
+-- "C$ 12,345", "1.2M" and plain numbers all become numbers.
+function Library._amount(value)
+    if type(value) == "number" then
+        return value
+    end
+    local text = tostring(value):gsub("[,%s]", "")
+    local number, suffix = text:match("(%-?%d+%.?%d*)([KkMmBbTt]?)")
+    local scale = { k = 1e3, m = 1e6, b = 1e9, t = 1e12 }
+    return number and tonumber(number) * (scale[suffix:lower()] or 1) or nil
+end
+
+-- The value object holding the player's money: leaderstats or Data.
+function Library.FindCurrency(name)
+    local names = (name == nil or name == "auto") and Library.CurrencyNames or { name }
+    for _, wanted in ipairs(names) do
+        for _, folderName in ipairs({ "leaderstats", "Data" }) do
+            local folder = LocalPlayer:FindFirstChild(folderName)
+            local object = folder and folder:FindFirstChild(wanted)
+            if object and object:IsA("ValueBase") then
+                return object
+            end
+        end
+    end
+    return nil
+end
+
+function Library._money(value)
+    local sign = value < 0 and "-" or ""
+    value = math.abs(value)
+    for _, unit in ipairs({ { 1e12, "T" }, { 1e9, "B" }, { 1e6, "M" } }) do
+        if value >= unit[1] then
+            return sign .. string.format("%.2f", value / unit[1]) .. unit[2]
+        end
+    end
+    local text = tostring(math.floor(value + 0.5))
+    local grouped = text:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+    return sign .. grouped
+end
+
+-- A card of stat tiles. Slot = "Wide" (default) spans the page, "Left" and
+-- "Right" sit in a column.
+function Tab:Card(opts)
+    if self._groupbox then
+        return self.Parent:Card(opts)
+    end
+    opts = normalize(opts, { Title = "Name" })
+    local window = self.Window
+    local slot = opts.Slot or "Wide"
+    local parent, order, maxPerRow = self.List, nil, 3
+    if slot == "Left" or slot == "Right" then
+        local set = self:_columns()
+        local side = slot == "Left" and 1 or 2
+        set.Counts[side] = set.Counts[side] + (1)
+        parent, order, maxPerRow = side == 1 and set.Left or set.Right, set.Counts[side], 2
+    else
+        order = self:_nextOrder()
+    end
+
+    local box = create("Frame", {
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundColor3 = Theme.Surface2,
+        BorderSizePixel = 0,
+        LayoutOrder = order,
+        Parent = parent,
+    })
+    box:SetAttribute("NoDrag", true)
+    corner(box, UDim.new(0, 12))
+    stroke(box)
+    create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10), Parent = box })
+    create("UIPadding", {
+        PaddingTop = UDim.new(0, 12),
+        PaddingBottom = UDim.new(0, 12),
+        PaddingLeft = UDim.new(0, 12),
+        PaddingRight = UDim.new(0, 12),
+        Parent = box,
+    })
+    if opts.Name then
+        label({
+            Size = UDim2.new(1, 0, 0, 16),
+            Text = opts.Name,
+            TextSize = 13,
+            FontFace = Fonts.Bold,
+            LayoutOrder = 1,
+            Parent = box,
+        })
+    end
+    local holder = create("Frame", {
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        LayoutOrder = 2,
+        Parent = box,
+    })
+    local grid = create("UIGridLayout", {
+        CellPadding = UDim2.fromOffset(8, 8),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Parent = holder,
+    })
+
+    local cardHandle = { Stats = {} }
+    function cardHandle:SetVisible(visible)
+        box.Visible = visible == true
+    end
+
+    function cardHandle:Stat(statOpts)
+        statOpts = normalize(statOpts, { Title = "Name" })
+        local index = #self.Stats + 1
+        local perRow = math.min(index, maxPerRow)
+        grid.CellSize = UDim2.new(1 / perRow, -math.ceil(8 * (perRow - 1) / perRow), 0, 82)
+
+        local tile = create("Frame", {
+            BackgroundColor3 = Theme.Surface3,
+            BorderSizePixel = 0,
+            LayoutOrder = index,
+            Parent = holder,
+        })
+        corner(tile, UDim.new(0, 10))
+        local icon = create("ImageLabel", {
+            Position = UDim2.fromOffset(12, 11),
+            Size = UDim2.fromOffset(16, 16),
+            BackgroundTransparency = 1,
+            ImageColor3 = Theme.Accent,
+            ScaleType = Enum.ScaleType.Fit,
+            Parent = tile,
+        })
+        local iconName = statOpts.Icon
+        if not (iconName and resolveIcon(iconName)) then
+            iconName = "sf:dollarsignCircleFill"
+        end
+        applyIcon(icon, iconName)
+        label({
+            Position = UDim2.fromOffset(34, 11),
+            Size = UDim2.new(1, -44, 0, 16),
+            Text = statOpts.Name or "Stat",
+            TextSize = 12,
+            TextColor3 = Theme.Muted,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            Parent = tile,
+        })
+        local valueLabel = label({
+            Position = UDim2.fromOffset(12, 33),
+            Size = UDim2.new(1, -24, 0, 24),
+            Text = "-",
+            TextSize = 22,
+            FontFace = Fonts.Bold,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            Parent = tile,
+        })
+        local gainLabel = label({
+            Position = UDim2.fromOffset(12, 60),
+            Size = UDim2.new(1, -24, 0, 14),
+            Text = "",
+            TextSize = 11,
+            TextColor3 = Theme.Muted,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            Parent = tile,
+        })
+
+        local prefix, suffix = statOpts.Prefix or "", statOpts.Suffix or ""
+        local handle = { Value = 0 }
+        local start, startTime, shown, token = nil, os.clock(), 0, 0
+
+        local function format(value)
+            return prefix .. Library._money(value) .. suffix
+        end
+        local function renderGain()
+            if statOpts.Rate == false or start == nil then
+                return
+            end
+            local gain = handle.Value - start
+            if gain == 0 then
+                gainLabel.Text = "No change yet"
+                gainLabel.TextColor3 = Theme.Muted
+                return
+            end
+            local minutes = math.max((os.clock() - startTime) / 60, 1)
+            local sign = gain > 0 and "+" or "-"
+            gainLabel.Text = sign .. format(math.abs(gain)) .. " · " .. format(math.abs(gain) / minutes) .. "/min"
+            gainLabel.TextColor3 = gain > 0 and Library.CurrencyColor or Theme.Muted
+        end
+
+        -- Counts up or down to the new amount.
+        function handle:Set(value)
+            local target = Library._amount(value)
+            if not target then
+                return
+            end
+            handle.Value = target
+            if start == nil then
+                start, startTime, shown = target, os.clock(), target
+                valueLabel.Text = format(target)
+                renderGain()
+                return
+            end
+            renderGain()
+            token = token + (1)
+            local mine, from, began = token, shown, os.clock()
+            task.spawn(function()
+                while mine == token and not window._destroyed do
+                    local alpha = math.min((os.clock() - began) / 0.5, 1)
+                    shown = from + (target - from) * (1 - (1 - alpha) ^ 3)
+                    valueLabel.Text = format(shown)
+                    if alpha >= 1 then
+                        break
+                    end
+                    task.wait()
+                end
+            end)
+        end
+        function handle:Add(amount)
+            handle:Set(handle.Value + (tonumber(amount) or 0))
+        end
+        function handle:Get()
+            return handle.Value
+        end
+        -- Starts the session gain over from the current amount.
+        function handle:Reset()
+            start, startTime = handle.Value, os.clock()
+            renderGain()
+        end
+
+        local source = statOpts.Source
+        if source == nil then
+            handle:Set(statOpts.Value or 0)
+        else
+            gainLabel.Text = "Waiting for data..."
+            task.spawn(function()
+                local last
+                while not window._destroyed and tile.Parent do
+                    local ok, value = pcall(function()
+                        if type(source) == "function" then
+                            return source()
+                        end
+                        local object = Library.FindCurrency(source)
+                        return object and object.Value
+                    end)
+                    if ok and value ~= nil and value ~= last then
+                        last = value
+                        handle:Set(value)
+                    elseif start ~= nil then
+                        renderGain()
+                    end
+                    task.wait(0.5)
+                end
+            end)
+        end
+
+        table.insert(self.Stats, handle)
+        return handle
+    end
+
+    return cardHandle
+end
+
 function Tab:Progress(opts)
     opts = normalize(opts, { Title = "Name", Description = "Desc", CurrentValue = "Default", Value = "Default" })
     local metrics = metricsOf(self)
@@ -4496,7 +4812,7 @@ function Tab:OrderList(opts)
             Parent = row,
         })
         if numbered then
-            x += 22
+            x = x + (22)
         end
         local right = arrows and ARROW * 2 + 8 or 10
         entry.Text = label({
@@ -4608,7 +4924,7 @@ function Tab:OrderList(opts)
         for _, pass in ipairs({ ranking, items }) do
             for _, value in ipairs(pass) do
                 if (left[value] or 0) > 0 then
-                    left[value] -= 1
+                    left[value] = left[value] - (1)
                     table.insert(result, value)
                 end
             end
@@ -4814,7 +5130,7 @@ function Tab:OrderList(opts)
         end
         for _, value in ipairs(remembered) do
             if (left[value] or 0) > 0 then
-                left[value] -= 1
+                left[value] = left[value] - (1)
             else
                 table.insert(list, value)
             end
@@ -4935,7 +5251,7 @@ function UnsupportedSkip.AcceptDisclaimer(folder, key)
     end)
     saved = ok and type(saved) == "string" and saved or ""
     if saved ~= "" and not saved:match("\n$") then
-        saved ..= "\n"
+        saved = saved .. ("\n")
     end
     return UnsupportedSkip.Write(folder, path, saved .. key .. "\n")
 end
@@ -5254,6 +5570,7 @@ function Library.Window(_, opts)
         Parent = sidebar,
     })
 
+    local headerHeight = HEADER_HEIGHT
     local header = create("Frame", {
         Name = "Header",
         Size = UDim2.new(1, 0, 0, HEADER_HEIGHT),
@@ -5293,16 +5610,21 @@ function Library.Window(_, opts)
         })
         table.insert(self._sidebarExtras, versionLabel)
         if Assets.LogoWide and not opts.Icon then
-            versionLabel.Position = UDim2.new(0, 128, 0.5, -14)
-            versionLabel.Size = UDim2.new(1, -134, 0, 28)
+            versionLabel.Position = UDim2.new(0, 134, 0.5, -14)
+            versionLabel.Size = UDim2.new(1, -138, 0, 28)
             versionLabel.TextWrapped = true
         end
     end
     if Assets.LogoWide and not opts.Icon then
         titleLabel.Visible = false
-        logo.Position = UDim2.new(0, 10, 0.5, 0)
-        logo.Size = UDim2.fromOffset(112, 46)
+        -- LogoHeight makes the banner taller; the header grows with it.
+        local logoHeight = math.clamp(tonumber(opts.LogoHeight) or 64, 40, 110)
+        headerHeight = math.max(HEADER_HEIGHT, logoHeight + 14)
+        header.Size = UDim2.new(1, 0, 0, headerHeight)
+        logo.Position = UDim2.new(0, 6, 0.5, 0)
+        logo.Size = UDim2.fromOffset(124, logoHeight)
         self._wideLogo = logo
+        self._wideLogoSize = logo.Size
     else
         table.insert(self._sidebarExtras, titleLabel)
     end
@@ -5310,8 +5632,8 @@ function Library.Window(_, opts)
     local profileEnabled = opts.Profile ~= false
     local tabList = create("ScrollingFrame", {
         Name = "Tabs",
-        Position = UDim2.fromOffset(0, HEADER_HEIGHT),
-        Size = UDim2.new(1, 0, 1, -(HEADER_HEIGHT + (profileEnabled and PROFILE_HEIGHT + 4 or 12))),
+        Position = UDim2.fromOffset(0, headerHeight),
+        Size = UDim2.new(1, 0, 1, -(headerHeight + (profileEnabled and PROFILE_HEIGHT + 4 or 12))),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
         ScrollBarThickness = 0,
@@ -5914,7 +6236,7 @@ end
 function Window:_attachTooltip(element, frame)
     local hovering, token, pressAt = false, 0, nil
     local function begin(delay, touch)
-        token += 1
+        token = token + (1)
         local mine = token
         task.delay(delay, function()
             if token ~= mine or not hovering or element._destroyed or self._destroyed then
@@ -5939,7 +6261,7 @@ function Window:_attachTooltip(element, frame)
             end),
             frame.MouseLeave:Connect(function()
                 hovering = false
-                token += 1
+                token = token + (1)
                 self:_hideTooltip(element)
             end),
             frame.InputBegan:Connect(function(input)
@@ -5952,7 +6274,7 @@ function Window:_attachTooltip(element, frame)
             frame.InputEnded:Connect(function(input)
                 if input.UserInputType == Enum.UserInputType.Touch then
                     hovering = false
-                    token += 1
+                    token = token + (1)
                     self:_hideTooltip(element)
                 end
             end),
@@ -6319,7 +6641,7 @@ function Window:_revealCards(tab, baseDelay)
     local index = 0
     local function reveal(object)
         popIn(object, (baseDelay or 0) + index * 0.035)
-        index += 1
+        index = index + (1)
     end
     local columns = container._columnSet
     for _, child in ipairs(orderedChildren(container.List)) do
@@ -6912,7 +7234,7 @@ function Window:_showLoader(opts)
             scroller.CanvasSize = UDim2.fromOffset(0, textHeight)
             local height = PAD + 60 + bodyHeight + 18 + 34 + PAD - 4
             if rememberRow then
-                height += rememberRow.Size.Y.Offset + 10
+                height = height + (rememberRow.Size.Y.Offset + 10)
             end
             tween(loader, { Size = UDim2.fromOffset(WIDTH, height) }, duration, Enum.EasingStyle.Quint)
         end
@@ -7778,7 +8100,7 @@ local function base64Decode(text)
             local byte = text:byte(index + offset)
             local value = B64_INDEX[byte]
             if byte == 61 and index + 3 >= #text then
-                pad += 1
+                pad = pad + (1)
                 value = 0
             elseif value == nil or pad > 0 then
                 return nil
@@ -8463,7 +8785,7 @@ function Library._gateButton(tab, opts)
     local armed, generation = false, 0
     local function setArmed(value)
         armed = value
-        generation += 1
+        generation = generation + (1)
         if not handle then
             return
         end
@@ -8512,7 +8834,7 @@ function Library._gateButton(tab, opts)
         })
         local holding = 0
         local function release()
-            holding += 1
+            holding = holding + (1)
             tween(fill, { Size = UDim2.fromScale(0, 1) }, 0.2, Enum.EasingStyle.Quint)
         end
         local frame = handle._frame
@@ -8523,13 +8845,13 @@ function Library._gateButton(tab, opts)
             if handle.Disabled or handle._dependDisabled then
                 return
             end
-            holding += 1
+            holding = holding + (1)
             local current = holding
             fill.Size = UDim2.fromScale(0, 1)
             tween(fill, { Size = UDim2.fromScale(1, 1) }, holdTime, Enum.EasingStyle.Linear)
             task.delay(holdTime, function()
                 if holding == current and not handle._destroyed then
-                    holding += 1
+                    holding = holding + (1)
                     tween(fill, { BackgroundTransparency = 0.45 }, 0.08)
                     task.delay(0.12, function()
                         fill.BackgroundTransparency = 0.7
@@ -8825,7 +9147,7 @@ function Window:_resolveBackground(source)
 end
 
 function Window:SetBackground(source)
-    self._backgroundGeneration += 1
+    self._backgroundGeneration = self._backgroundGeneration + (1)
     local generation = self._backgroundGeneration
     local image = self._backgroundImage
     source = source ~= false and self:_trimBackground(source) or ""
@@ -9099,7 +9421,7 @@ local function bumpExecutions(folder)
             count = tonumber(readfile(path)) or 0
         end
     end)
-    count += 1
+    count = count + (1)
     pcall(writefile, path, tostring(count))
     return count
 end
@@ -9135,7 +9457,7 @@ local function buildContainer(owner, parent, top, emptyIcon, emptyText)
     owner._empty, owner._emptyCaption = emptyState(parent, emptyIcon, emptyText)
     list.ChildAdded:Connect(function(child)
         if child:IsA("GuiObject") then
-            owner._childCount += 1
+            owner._childCount = owner._childCount + (1)
             owner:_refreshEmpty()
         end
     end)
@@ -9239,7 +9561,7 @@ function Tab:Groupbox(opts, icon)
     else
         side = set.Counts[1] <= set.Counts[2] and 1 or 2
     end
-    set.Counts[side] += 1
+    set.Counts[side] = set.Counts[side] + (1)
 
     local box = create("Frame", {
         Size = UDim2.new(1, 0, 0, 0),
@@ -9411,11 +9733,11 @@ function Tab:Groupbox(opts, icon)
                 local order = before.LayoutOrder
                 for _, child in ipairs(frame.Parent:GetChildren()) do
                     if child:IsA("GuiObject") and child ~= frame and child.LayoutOrder >= order then
-                        child.LayoutOrder += 1
+                        child.LayoutOrder = child.LayoutOrder + (1)
                     end
                 end
                 frame.LayoutOrder = order
-                group._order += 1
+                group._order = group._order + (1)
             end
         end)
     end
@@ -9428,7 +9750,7 @@ function Tab:Groupbox(opts, icon)
             return
         end
         collapsed = value
-        generation += 1
+        generation = generation + (1)
         local current = generation
         local duration = instant and 0 or 0.32
         -- Anything open inside the box (a dropdown list, a picker, a focused
@@ -9558,7 +9880,7 @@ function Tab:Groupbox(opts, icon)
         local layer = window:_popoutLayer()
         popped = true
         group._popped = true
-        popGeneration += 1
+        popGeneration = popGeneration + (1)
         local current = popGeneration
         closeInner()
         window:_closePopups()
@@ -9782,7 +10104,7 @@ function Tab:Groupbox(opts, icon)
         end
         popped = false
         group._popped = false
-        popGeneration += 1
+        popGeneration = popGeneration + (1)
         dragStart, dragMoved, suppressClick = nil, false, false
         resizeStart, pendingPop = nil, nil
         box.Size = UDim2.new(1, 0, 0, 0)
@@ -10113,7 +10435,7 @@ function Tab:Tabbox(opts)
     else
         side = set.Counts[1] <= set.Counts[2] and 1 or 2
     end
-    set.Counts[side] += 1
+    set.Counts[side] = set.Counts[side] + (1)
 
     local box = create("Frame", {
         Size = UDim2.new(1, 0, 0, 0),
@@ -11056,7 +11378,7 @@ function Tab:ConfigManager(opts)
                 local index = 2
                 while window:ConfigExists(saveAs) do
                     saveAs = ("%s (%d)"):format(info.Name, index)
-                    index += 1
+                    index = index + (1)
                 end
             end
         elseif not validConfigName(saveAs) then
@@ -11518,13 +11840,13 @@ function Tab:ThemeManager(opts)
                 Weather = weather and window.Weather or nil,
                 WeatherMode = weatherMode and window.WeatherMode or nil,
                 -- if-expressions, not and/or: a switched-off value is false, not nil.
-                Dim = if dim then window._backdropDim == true else nil,
-                Transparent = if transparent then window.Transparent == true else nil,
+                Dim = (function() if dim then return window._backdropDim == true end end)(),
+                Transparent = (function() if transparent then return window.Transparent == true end end)(),
                 DragStyle = dragSkeleton and window.DragStyle or nil,
                 IslandStyle = islandStyle and window.IslandStyle or nil,
                 CornerRadius = cornerRadius and Library:GetCornerRadius() or nil,
                 UIScale = uiScale and window:GetUIScale() or nil,
-                AdaptiveSize = if adaptive then window:GetAdaptiveSize() else nil,
+                AdaptiveSize = (function() if adaptive then return window:GetAdaptiveSize() end end)(),
                 Density = density and Library.Density or nil,
                 -- "" is no background; a missing field leaves it alone on load.
                 Background = background and (window.Background or "") or nil,
@@ -12078,9 +12400,9 @@ function Tab:StatusList(opts)
         else
             local shown = math.min(count, maxRows)
             for index = 1, shown do
-                height += rowObjects[index].Frame.AbsoluteSize.Y / scale
+                height = height + (rowObjects[index].Frame.AbsoluteSize.Y / scale)
             end
-            height += (shown - 1) * 2
+            height = height + ((shown - 1) * 2)
         end
         height = math.ceil(height)
         local scrolling = count > maxRows
@@ -12460,7 +12782,7 @@ function Tab:Image(opts)
 
     -- Yields while a web image downloads. Returns ok, err like SetBackground.
     function handle:SetImage(source)
-        generation += 1
+        generation = generation + (1)
         local current = generation
         handle.Value = source
         if source == nil or source == "" or source == "None" then
@@ -12494,7 +12816,7 @@ function Tab:Image(opts)
         task.spawn(function()
             local waited = 0
             while not image.IsLoaded and waited < 4 and generation == current and image.Parent do
-                waited += task.wait(0.05)
+                waited = waited + (task.wait(0.05))
             end
             if generation == current and image.Parent then
                 tween(image, { ImageTransparency = 0 }, 0.35)
@@ -12660,7 +12982,7 @@ function Tab:Viewport(opts)
 
     -- Yields while waiting for a character to spawn.
     function handle:SetModel(value)
-        generation += 1
+        generation = generation + (1)
         local current = generation
         source = value
         if handle.Model then
@@ -12739,7 +13061,7 @@ function Tab:Viewport(opts)
     window:_listen("Changed", function(input)
         if dragging and isMove(input) then
             local x = pointerPosition().X
-            angle -= (x - lastX) * 0.012
+            angle = angle - ((x - lastX) * 0.012)
             lastX = x
             place()
         end
@@ -12753,7 +13075,7 @@ function Tab:Viewport(opts)
     window:_listen("Render", function(deltaTime)
         if handle.Spin and center and not dragging and os.clock() >= resumeAt and window.Open and not window.Minimized
             and parts.Frame.Visible then
-            angle += math.rad(handle.SpinSpeed) * deltaTime
+            angle = angle + (math.rad(handle.SpinSpeed) * deltaTime)
             place()
         end
     end, handle)
@@ -12992,11 +13314,11 @@ function Tab:Table(opts)
         for _, column in ipairs(columns) do
             local width = tonumber(column.Width)
             if width and width > 1 then
-                pixels += width
+                pixels = pixels + (width)
             elseif width and width > 0 then
-                shares += width
+                shares = shares + (width)
             else
-                autos += 1
+                autos = autos + (1)
             end
         end
         local left = math.max(1 - shares, 0)
@@ -14258,7 +14580,7 @@ function Tab:Log(opts)
     -- Push(text, color?): color is a Color3, "#rrggbb" or a theme key ("Success").
     function handle:Push(text, color)
         local follow = atEnd()
-        counter += 1
+        counter = counter + (1)
         local entry = { Text = tostring(text == nil and "" or text), Color = color, Time = os.time() }
         table.insert(handle.Entries, entry)
         lines[entry] = label({
@@ -14582,7 +14904,7 @@ function Tab:SelectSubTab(sub, instant)
     local ui = self._sub
     settleSubOut(ui)
     settleSubIn(ui)
-    ui.Generation += 1
+    ui.Generation = ui.Generation + (1)
     local generation = ui.Generation
 
     local fade = instant and 0 or 0.2
@@ -15241,8 +15563,8 @@ function Window:SetSidebarCollapsed(enabled)
         self.Profile.Visible = shown
     end
     if self._wideLogo then
-        self._wideLogo.Size = UDim2.fromOffset(shown and 112 or 40, shown and 46 or 40)
-        self._wideLogo.Position = UDim2.new(0, shown and 10 or 8, 0.5, 0)
+        self._wideLogo.Size = shown and self._wideLogoSize or UDim2.fromOffset(40, 40)
+        self._wideLogo.Position = UDim2.new(0, shown and 6 or 8, 0.5, 0)
     end
     for _, tab in ipairs(self.Tabs) do
         -- A tab without an icon keeps its label, or it would be blank.
@@ -15477,7 +15799,7 @@ function Window:_buildSearch(content)
             return
         end
         open = value
-        generation += 1
+        generation = generation + (1)
         local current = generation
         if value then
             if self._closePopup and self._closePopup ~= closeResults then
@@ -15575,7 +15897,7 @@ function Window:_buildSearch(content)
                 if not icon then
                     return
                 end
-                part += 1
+                part = part + (1)
                 local image = create("ImageLabel", {
                     Size = UDim2.fromOffset(14, 14),
                     BackgroundTransparency = 1,
@@ -15588,7 +15910,7 @@ function Window:_buildSearch(content)
                 firstIcon = firstIcon or image
             end
             local function crumbText(text, color, rich)
-                part += 1
+                part = part + (1)
                 return label({
                     Size = UDim2.new(0, 0, 1, 0),
                     AutomaticSize = Enum.AutomaticSize.X,
@@ -16258,7 +16580,7 @@ function Window:_homeGraph(parent, order, icon, title, ceiling, unit)
         for _, s in ipairs(samples) do
             top = math.max(top, s)
             low = math.min(low, s)
-            sum += s
+            sum = sum + (s)
         end
         range.Text = ('min <font color="#%s">%d</font>   avg <font color="#%s">%d</font>   max <font color="#%s">%d</font>'):format(
             Theme.Text:ToHex(), low, Theme.Text:ToHex(), math.floor(sum / #samples + 0.5), Theme.Text:ToHex(), math.max(table.unpack(samples)))
@@ -16789,11 +17111,11 @@ function Window:_featureSummary()
     local groups = self:_featureGroups()
     local count = 0
     for _, group in ipairs(groups) do
-        count += #group.Items
+        count = count + (#group.Items)
     end
     local text = count .. (count == 1 and " feature" or " features")
     if type(self._features) ~= "table" and #groups > 0 then
-        text ..= " across " .. #groups .. (#groups == 1 and " tab" or " tabs")
+        text = text .. (" across " .. #groups .. (#groups == 1 and " tab" or " tabs"))
     end
     return text, groups, count
 end
@@ -16925,7 +17247,7 @@ function Window:ShowFeatures()
         tween(searchStroke, { Color = Theme.Stroke }, 0.2)
         tween(searchIcon, { ImageColor3 = Theme.Muted }, 0.2)
     end)
-    top += (TOUCH and 36 or 32) + 10
+    top = top + ((TOUCH and 36 or 32) + 10)
 
     local scroller = create("ScrollingFrame", {
         Position = UDim2.fromOffset(PAD, top),
@@ -16997,7 +17319,7 @@ function Window:ShowFeatures()
     local sections = {}
     local order = 0
     for _, group in ipairs(groups) do
-        order += 1
+        order = order + (1)
         local header = create("Frame", {
             Size = UDim2.new(1, 0, 0, 30),
             BackgroundTransparency = 1,
@@ -17026,7 +17348,7 @@ function Window:ShowFeatures()
         })
         local section = { Header = header, Count = countLabel, Rows = {} }
         for _, item in ipairs(group.Items) do
-            order += 1
+            order = order + (1)
             local sub = item.Desc or item.Path
             local clickable = item.Result ~= nil or type(item.Callback) == "function"
             local row = create("TextButton", {
@@ -17145,7 +17467,7 @@ function Window:ShowFeatures()
                 local match = query == "" or string.find(row.Key, query, 1, true) ~= nil
                 row.Frame.Visible = match
                 if match then
-                    shown += 1
+                    shown = shown + (1)
                 end
             end
             section.Header.Visible = shown > 0
@@ -17214,10 +17536,10 @@ function Window:_homeStats(list, opts, order, tab)
         local kind = STAT_TYPES[name]
         if kind and not values[name] then
             if name == "FPS" or name == "Ping" then
-                graphCount += 1
+                graphCount = graphCount + (1)
                 values[name], sparks[name] = self:_homeGraph(graphs, index, kind[1], kind[2], name == "FPS" and 60 or 100, name == "FPS" and "fps" or "ms")
             else
-                figureCount += 1
+                figureCount = figureCount + (1)
                 values[name] = self:_homeFigure(figures, index, kind[2])
             end
         end
@@ -17270,7 +17592,7 @@ function Window:_homeStats(list, opts, order, tab)
                         friends[player.UserId] = known
                     end
                     if known then
-                        total += 1
+                        total = total + (1)
                     end
                 end
             end
@@ -17289,8 +17611,8 @@ function Window:_homeStats(list, opts, order, tab)
     local started = os.clock()
     local frames, duration = 0, 0
     self:_listen("Render", function(dt)
-        frames += 1
-        duration += dt
+        frames = frames + (1)
+        duration = duration + (dt)
     end)
     -- FPS, ping and memory are tinted by how healthy they are, unless the
     -- script turns that off with StatColors = false.
@@ -17429,6 +17751,91 @@ local function homePage(sub, page)
     end
 end
 
+-- Players, Gallery, Activity and Leaderboard: the pages the dashboard's
+-- quick action buttons open.
+function Window:_defaultHomePages()
+    local window = self
+
+    local function displayName(player)
+        if player == LocalPlayer and window._hideName then
+            return "Hidden", "hidden"
+        end
+        return player.DisplayName, player.Name
+    end
+
+    local function every(seconds, refresh)
+        refresh()
+        task.spawn(function()
+            while not window._destroyed do
+                task.wait(seconds)
+                if window.Open and not window.Minimized and window.CurrentTab == window.Home then
+                    pcall(refresh)
+                end
+            end
+        end)
+    end
+
+    return {
+        {
+            Name = "Players",
+            Icon = "users",
+            Build = function(page)
+                local list = page:CreateTable({ Name = "Players", Columns = { "Display", "Username", "Team" }, MaxRows = 8 })
+                every(2, function()
+                    local rows = {}
+                    for _, player in ipairs(Players:GetPlayers()) do
+                        local display, username = displayName(player)
+                        table.insert(rows, { display, "@" .. username, player.Team and player.Team.Name or "-" })
+                    end
+                    list:SetRows(rows)
+                end)
+            end,
+        },
+        {
+            Name = "Gallery",
+            Icon = "image",
+            Build = function(page)
+                page:CreateImage({ Name = "Game", Image = "rbxthumb://type=GameIcon&id=" .. tostring(game.GameId) .. "&w=420&h=420", Height = 180 })
+            end,
+        },
+        {
+            Name = "Activity",
+            Icon = "activity",
+            Build = function(page)
+                local log = page:CreateLog({ Name = "Server activity", MaxEntries = 100, MaxRows = 8 })
+                table.insert(window._connections, Players.PlayerAdded:Connect(function(player)
+                    log:Push(player.DisplayName .. " joined")
+                end))
+                table.insert(window._connections, Players.PlayerRemoving:Connect(function(player)
+                    log:Push(player.DisplayName .. " left")
+                end))
+            end,
+        },
+        {
+            Name = "Leaderboard",
+            Icon = "list-checks",
+            Build = function(page)
+                local board = page:CreateTable({ Name = "Leaderboard", Rank = true, Columns = { "Player", "Stat", "Value" }, MaxRows = 8 })
+                every(3, function()
+                    -- Ranked by the game's first leaderstats value.
+                    local entries = {}
+                    for _, player in ipairs(Players:GetPlayers()) do
+                        local stats = player:FindFirstChild("leaderstats")
+                        local stat = stats and stats:FindFirstChildWhichIsA("ValueBase")
+                        if stat then
+                            table.insert(entries, { (displayName(player)), stat.Name, stat.Value })
+                        end
+                    end
+                    table.sort(entries, function(a, b)
+                        return (tonumber(a[3]) or 0) > (tonumber(b[3]) or 0)
+                    end)
+                    board:SetRows(entries)
+                end)
+            end,
+        },
+    }
+end
+
 function Window:_buildHome(opts)
     self._hideName = opts.HideName == true
     self._hideAvatar = opts.HideAvatar == true
@@ -17442,10 +17849,17 @@ function Window:_buildHome(opts)
     tab._order = 100
     self.Home = tab
 
-    local pages = opts.Pages or opts.Tabs
+    -- No pages given: build the standard set. Pages = false turns it off.
+    local pages = opts.Pages
+    if pages == nil then
+        pages = opts.Tabs
+    end
+    if pages == nil then
+        pages = self:_defaultHomePages()
+    end
     local overview = tab
     if type(pages) == "table" and #pages > 0 then
-        overview = tab:SubTab({ Name = opts.OverviewName or "Overview", Icon = opts.TabIcon or "layout-grid" })
+        overview = tab:SubTab({ Name = opts.OverviewName or "Dashboard", Icon = opts.TabIcon or "layout-grid" })
     end
     self.HomeDashboard = overview
     overview._noSearch = true
@@ -17743,7 +18157,7 @@ function Window:CloudConfigs(opts)
         end
         local count = 0
         for _ in pairs(data) do
-            count += 1
+            count = count + (1)
         end
         return count
     end
@@ -18116,7 +18530,7 @@ function Window:CloudConfigs(opts)
         local name, index = base, 2
         while window:ConfigExists(name) do
             name = ("%s (%d)"):format(base, index)
-            index += 1
+            index = index + (1)
         end
         return name
     end
@@ -18313,7 +18727,7 @@ function Window:CloudConfigs(opts)
                 tween(row, { BackgroundTransparency = 1 }, 0.15)
             end)
             row.MouseButton1Down:Connect(function()
-                searchToken += 1
+                searchToken = searchToken + (1)
                 searchBox.Text = text
                 query.Search = text
                 rememberSearch(text)
@@ -18806,7 +19220,7 @@ function Window:CloudConfigs(opts)
     end
 
     function fetch(more)
-        token += 1
+        token = token + (1)
         local myToken = token
         if query.Filter == "Favorites" or query.Filter == "Installed" then
             busy(false)
@@ -18827,7 +19241,7 @@ function Window:CloudConfigs(opts)
             if not hasMore then
                 return
             end
-            page += 1
+            page = page + (1)
         else
             page = 1
             records = {}
@@ -18860,7 +19274,7 @@ function Window:CloudConfigs(opts)
             clearSkeletons()
             if not ok or type(list) ~= "table" then
                 if more then
-                    page -= 1
+                    page = page - (1)
                 end
                 if not ok then
                     warn("[A7omic] cloud OnFetch error: " .. tostring(list))
@@ -18949,7 +19363,7 @@ function Window:CloudConfigs(opts)
     end)
 
     function resetFilters()
-        searchToken += 1
+        searchToken = searchToken + (1)
         searchBox.Text = ""
         query.Search, query.Tag, query.Filter = "", nil, "All"
         renderFilters()
@@ -18961,7 +19375,7 @@ function Window:CloudConfigs(opts)
     searchBox:GetPropertyChangedSignal("Text"):Connect(function()
         searchClear.Visible = searchBox.Text ~= ""
         showRecent(searchBox:IsFocused())
-        searchToken += 1
+        searchToken = searchToken + (1)
         local mine = searchToken
         local text = trim(searchBox.Text)
         if text ~= query.Search then
@@ -18991,7 +19405,7 @@ function Window:CloudConfigs(opts)
             end
         end)
         if enterPressed then
-            searchToken += 1
+            searchToken = searchToken + (1)
             local text = trim(searchBox.Text)
             if text ~= query.Search then
                 query.Search = text
@@ -19000,7 +19414,7 @@ function Window:CloudConfigs(opts)
         end
     end)
     searchClear.MouseButton1Click:Connect(function()
-        searchToken += 1
+        searchToken = searchToken + (1)
         searchBox.Text = ""
         if query.Search ~= "" then
             query.Search = ""
@@ -19071,7 +19485,7 @@ function Window:CloudConfigs(opts)
             end
             local count = 0
             for _ in pairs(data) do
-                count += 1
+                count = count + (1)
             end
             local mark = installed[record.Id]
             local saveAs = nil
@@ -19090,7 +19504,7 @@ function Window:CloudConfigs(opts)
                 end
                 installed[record.Id] = { Updated = record.Updated or os.time(), Name = name, At = os.time(), Record = summary(record) }
                 persist("CloudInstalled", installed)
-                record.Installs += 1
+                record.Installs = record.Installs + (1)
                 refreshRecord(record)
                 notify(true, "Config installed", name and ("Saved as " .. name) or "Applied to your current settings")
                 if opts.OnInstall then
@@ -19099,10 +19513,10 @@ function Window:CloudConfigs(opts)
             end
             local content = ("%s by %s changes %d setting%s."):format(record.Name, record.Author, count, count == 1 and "" or "s")
             if other then
-                content ..= (" It was made for %s, so only matching settings apply."):format(info.Folder)
+                content = content .. ((" It was made for %s, so only matching settings apply."):format(info.Folder))
             end
             if saveAs then
-                content ..= (" Install also saves it as %s; Apply only doesn't."):format(saveAs)
+                content = content .. ((" Install also saves it as %s; Apply only doesn't."):format(saveAs))
             end
             local buttons = { { Title = "Cancel" } }
             table.insert(buttons, { Title = "Apply only", Variant = not saveAs and "Primary" or nil, Callback = function()
@@ -19244,7 +19658,7 @@ function Window:CloudConfigs(opts)
             elseif type(value.Colors) == "table" then
                 local text = type(value.Name) == "string" and value.Name or "Custom"
                 if type(value.Background) == "string" and value.Background ~= "" then
-                    text ..= ", image"
+                    text = text .. (", image")
                 end
                 return text
             end
@@ -19286,7 +19700,7 @@ function Window:CloudConfigs(opts)
             clear(row)
             local order = 0
             local function action(text, style, callback)
-                order += 1
+                order = order + (1)
                 local button, text_ = softButton(row, text, {
                     Size = UDim2.new(0, 0, 0, 30),
                     AutomaticSize = Enum.AutomaticSize.X,
@@ -19366,7 +19780,7 @@ function Window:CloudConfigs(opts)
                 local known = element ~= nil
                 local differs = known and encoded(entry) ~= encoded(current[flag])
                 if differs then
-                    changed += 1
+                    changed = changed + (1)
                 end
                 table.insert(rows, {
                     Name = element and element._searchName ~= "" and element._searchName or flag,
@@ -19439,7 +19853,7 @@ function Window:CloudConfigs(opts)
 
     function openDetail(record)
         detailRecord = record
-        detailToken += 1
+        detailToken = detailToken + (1)
         local myToken = detailToken
         clear(detailList)
         detail = {}
@@ -19635,7 +20049,7 @@ function Window:CloudConfigs(opts)
         sourceChips = {}
         local order = 0
         local function add(key, text)
-            order += 1
+            order = order + (1)
             sourceChips[key] = chip(sourceRow, text, order, function()
                 form.Source = key ~= "*current" and key or false
                 renderSource()
@@ -19798,7 +20212,7 @@ function Window:CloudConfigs(opts)
 
     -- For backends that push results instead of answering OnFetch.
     function cloud:SetConfigs(list, more)
-        token += 1
+        token = token + (1)
         busy(false)
         clearSkeletons()
         records = {}
@@ -19815,7 +20229,7 @@ function Window:CloudConfigs(opts)
     end
 
     function cloud:AddConfigs(list, more)
-        token += 1
+        token = token + (1)
         busy(false)
         clearSkeletons()
         for _, raw in ipairs(type(list) == "table" and list or {}) do
@@ -19851,7 +20265,7 @@ function Window:CloudConfigs(opts)
     end
 
     function cloud:SetLoading(on)
-        token += 1
+        token = token + (1)
         busy(on == true)
         clearSkeletons()
         if loading then
@@ -19861,7 +20275,7 @@ function Window:CloudConfigs(opts)
     end
 
     function cloud:SetError(text)
-        token += 1
+        token = token + (1)
         busy(false)
         clearSkeletons()
         setState(text and "error" or nil, tostring(text or ""))
@@ -20338,7 +20752,7 @@ function Window:_overflowHint(host, scroller, items, vertical, fadeColor)
             return
         end
         hint.Shown = on
-        hint.Generation += 1
+        hint.Generation = hint.Generation + (1)
         local away = hint.Home + (vertical and UDim2.fromOffset(0, hint.Direction * 6) or UDim2.fromOffset(hint.Direction * 6, 0))
         local value = on and 0 or 1
         if on then
@@ -20372,9 +20786,9 @@ function Window:_overflowHint(host, scroller, items, vertical, fadeColor)
             if item:IsA("GuiObject") and item.Visible and axis(item.AbsoluteSize) > 0 then
                 local centre = axis(item.AbsolutePosition) + axis(item.AbsoluteSize) / 2 - start
                 if centre < 0 then
-                    before += 1
+                    before = before + (1)
                 elseif centre > view then
-                    after += 1
+                    after = after + (1)
                 end
             end
         end
@@ -20951,44 +21365,44 @@ function Window:_stepBackdrop(deltaTime)
     local size = self:_weatherSize()
     local width, height = size.X, size.Y
     for _, particle in ipairs(self._weatherParticles) do
-        particle.Time += deltaTime
-        particle.X += particle.VX * deltaTime * speed
-        particle.Y += particle.VY * deltaTime * speed
-        particle.Rotation += particle.Spin * deltaTime * speed
+        particle.Time = particle.Time + (deltaTime)
+        particle.X = particle.X + (particle.VX * deltaTime * speed)
+        particle.Y = particle.Y + (particle.VY * deltaTime * speed)
+        particle.Rotation = particle.Rotation + (particle.Spin * deltaTime * speed)
         local margin = math.max(particle.Size.X, particle.Size.Y)
         if particle.Life then
-            particle.Age += deltaTime
+            particle.Age = particle.Age + (deltaTime)
         end
         if (particle.Life and particle.Age > particle.Life)
             or (not particle.Life and ((particle.VY > 0 and particle.Y > height + margin) or (particle.VY < 0 and particle.Y < -margin))) then
             seedParticle(kind, particle, width, height, false)
         elseif particle.X > width + margin * 4 then
-            particle.X -= width + margin * 6
+            particle.X = particle.X - (width + margin * 6)
         elseif particle.X < -margin * 4 then
-            particle.X += width + margin * 6
+            particle.X = particle.X + (width + margin * 6)
         end
         local x = particle.X
         local alpha = 1 - particle.Alpha
         if particle.Sway ~= 0 then
-            x += math.sin(particle.Time * particle.Frequency + particle.Phase) * particle.Sway
+            x = x + (math.sin(particle.Time * particle.Frequency + particle.Phase) * particle.Sway)
         end
         local y = particle.Y
         local label = particle.Label
         if kind == "Ember" then
             -- Flicker, and burn out on the way up.
-            alpha *= math.clamp(particle.Y / (height * 0.85), 0, 1) ^ 0.6
-            alpha *= 0.75 + math.sin(particle.Time * 9 + particle.Phase) * 0.25
+            alpha = alpha * (math.clamp(particle.Y / (height * 0.85), 0, 1) ^ 0.6)
+            alpha = alpha * (0.75 + math.sin(particle.Time * 9 + particle.Phase) * 0.25)
         elseif kind == "Sakura" then
             -- Flip: the petal narrows and widens as it turns over.
             local turn = math.abs(math.cos(particle.Time * particle.Flutter + particle.Phase))
             label.Size = UDim2.fromOffset(particle.Size.X * (0.3 + turn * 0.7), particle.Size.Y)
         elseif kind == "Fireflies" then
-            y += math.cos(particle.Time * particle.Frequency * 1.3 + particle.Phase) * particle.SwayY
+            y = y + (math.cos(particle.Time * particle.Frequency * 1.3 + particle.Phase) * particle.SwayY)
             local age, life = particle.Age, particle.Life
-            alpha *= math.clamp(math.min(age / 1.2, (life - age) / 1.2), 0, 1)
-            alpha *= 0.5 + math.sin(particle.Time * particle.Pulse + particle.Phase) * 0.5
+            alpha = alpha * (math.clamp(math.min(age / 1.2, (life - age) / 1.2), 0, 1))
+            alpha = alpha * (0.5 + math.sin(particle.Time * particle.Pulse + particle.Phase) * 0.5)
         elseif kind == "Matrix" then
-            particle.Shuffle -= deltaTime * speed
+            particle.Shuffle = particle.Shuffle - (deltaTime * speed)
             if particle.Shuffle <= 0 then
                 particle.Shuffle = roll(0.05, 0.2)
                 local list = WEATHER.Matrix.List
@@ -21565,7 +21979,7 @@ function Window:_buildMiniBar()
     local sessionStart = self._sessionStart or os.clock()
     local frames, frameClock, fps = 0, os.clock(), 60
     self:_listen("Render", function()
-        frames += 1
+        frames = frames + (1)
         local now = os.clock()
         if now - frameClock >= 0.5 then
             fps = math.floor(frames / (now - frameClock) + 0.5)
@@ -21742,7 +22156,7 @@ function Window:_buildMiniBar()
         local size, radius = shapeFor(name)
         local changed = name ~= mode
         mode = name
-        modeToken += 1
+        modeToken = modeToken + (1)
         local token = modeToken
         local current = Vector2.new(island.Size.X.Offset, island.Size.Y.Offset)
         local growing = size.X > current.X + 1 or size.Y > current.Y + 1
@@ -21849,7 +22263,7 @@ function Window:_buildMiniBar()
     -- reset to its compact pill and its spot handed back for the ghost.
     function self:_miniLand()
         hovered, activityLive = false, false
-        activityToken += 1
+        activityToken = activityToken + (1)
         islandScale.Scale = 1
         setMode("Compact", true)
         local size = Vector2.new(Mini.Width, Mini.Height)
@@ -21862,7 +22276,7 @@ function Window:_buildMiniBar()
             return
         end
         hovered = true
-        hoverToken += 1
+        hoverToken = hoverToken + (1)
         local token = hoverToken
         -- Already open (the pointer left and came back within the grace):
         -- just stay. Otherwise lean in a touch, and only open once the
@@ -21883,7 +22297,7 @@ function Window:_buildMiniBar()
     end)
     hit.MouseLeave:Connect(function()
         hovered = false
-        hoverToken += 1
+        hoverToken = hoverToken + (1)
         local token = hoverToken
         if not pressed then
             tween(islandScale, { Scale = 1 }, 0.25, Enum.EasingStyle.Quint)
@@ -21980,7 +22394,7 @@ function Window:_buildMiniBar()
     self._miniUnhover = function()
         hovered, pressed, activityLive = false, false, false
         dragFrom, dragging = nil, false
-        activityToken += 1
+        activityToken = activityToken + (1)
         islandScale.Scale = 1
         -- Clicked open while expanded: once the island has faded out, fold it
         -- back to the pill so the next minimize starts from it.
@@ -22012,7 +22426,7 @@ function Window:_buildMiniBar()
         end
         activityChip.BackgroundColor3 = color
         activityLive = true
-        activityToken += 1
+        activityToken = activityToken + (1)
         local token = activityToken
         task.defer(function()
             if activityToken == token and not hovered and not dragging then
@@ -22129,7 +22543,7 @@ function Window:_buildMiniBar()
         local count = 0
         for _, element in pairs(Library.Flags) do
             if element._type == "Toggle" and element.Value == true then
-                count += 1
+                count = count + (1)
             end
         end
         if count ~= running then
