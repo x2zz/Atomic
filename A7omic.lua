@@ -2194,8 +2194,8 @@ function Tab:Button(opts)
 end
 
 function Tab:Toggle(opts)
-    local button, buttonStroke
-    opts, button, buttonStroke = beginElement(self, opts, { Title = "Name", Description = "Desc", CurrentValue = "Default", Value = "Default" }, "TextButton", 56, "Toggle")
+    local button, buttonStroke, _, titleLabel, descLabel
+    opts, button, buttonStroke, _, titleLabel, descLabel = beginElement(self, opts, { Title = "Name", Description = "Desc", CurrentValue = "Default", Value = "Default" }, "TextButton", 56, "Toggle")
 
     local pill = create("Frame", {
         AnchorPoint = Vector2.new(1, 0.5),
@@ -2277,10 +2277,141 @@ function Tab:Toggle(opts)
     end)
 
     local handle = finishElement(self, opts, self_, button, "Toggle")
+    if opts.Keybind ~= nil then
+        self:_bindToggle(handle, button, titleLabel, descLabel, opts)
+    end
     if self_.Value then
         safeCall(opts.Callback, true)
     end
     return handle
+end
+
+-- A toggle with its key on the same row. Keybind = "K" or an Enum.KeyCode,
+-- false for an unset key the user can pick; Mode = "Toggle" or "Hold".
+function Tab:ToggleKeybind(opts)
+    opts = normalize(opts, { Title = "Name" })
+    if opts.Keybind == nil then
+        opts.Keybind = false
+    end
+    return self:Toggle(opts)
+end
+
+function Tab:_bindToggle(toggle, row, titleLabel, descLabel, opts)
+    local window = self.Window
+    local function toKey(value)
+        if type(value) == "string" then
+            local ok, result = pcall(function()
+                return Enum.KeyCode[value]
+            end)
+            value = ok and result or nil
+        end
+        return typeof(value) == "EnumItem" and value ~= Enum.KeyCode.Unknown and value or nil
+    end
+
+    local offset = TOUCH and 66 or 58
+    local chip = create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -offset, 0.5, 0),
+        Size = UDim2.fromOffset(36, 22),
+        BackgroundColor3 = Theme.Surface,
+        BorderSizePixel = 0,
+        Text = "",
+        AutoButtonColor = false,
+        -- No keyboard, no chip.
+        Visible = UserInputService.KeyboardEnabled,
+        Parent = row,
+    })
+    chip:SetAttribute("NoDrag", true)
+    corner(chip, UDim.new(0, 6))
+    local chipStroke = stroke(chip)
+    local chipLabel = label({
+        Size = UDim2.fromScale(1, 1),
+        TextSize = 12,
+        TextColor3 = Theme.Muted,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextTruncate = Enum.TextTruncate.None,
+        Parent = chip,
+    })
+
+    local key = { Value = toKey(opts.Keybind), Listening = false, _type = "Keybind" }
+    local holding = false
+    local function render()
+        chipLabel.Text = key.Listening and "..." or keyName(key.Value)
+        chipStroke.Color = key.Listening and Theme.Accent or Theme.Stroke
+    end
+    local function fit()
+        local width = math.max(chipLabel.TextBounds.X + 16, 32)
+        chip.Size = UDim2.fromOffset(width, 22)
+        if chip.Visible then
+            reserveRight(titleLabel, descLabel, offset + width + 8)
+        end
+    end
+    chipLabel:GetPropertyChangedSignal("TextBounds"):Connect(fit)
+
+    function key:Get()
+        return key.Value
+    end
+    function key:Set(value, silent)
+        key.Value = toKey(value)
+        key.Listening = false
+        render()
+        if not silent then
+            safeCall(opts.OnKeyChanged, key.Value)
+        end
+    end
+
+    chip.MouseButton1Click:Connect(function()
+        key.Listening = not key.Listening
+        render()
+    end)
+
+    window:_listen("Began", function(input, gameProcessed)
+        if input.UserInputType ~= Enum.UserInputType.Keyboard then
+            return
+        end
+        if key.Listening then
+            window._consumedKey = input.KeyCode
+            window._consumedAt = os.clock()
+            if input.KeyCode == Enum.KeyCode.Escape then
+                key:Set(key.Value, true)
+            elseif input.KeyCode == Enum.KeyCode.Backspace then
+                key:Set(nil)
+            else
+                key:Set(input.KeyCode)
+            end
+            return
+        end
+        if gameProcessed or key.Value == nil or input.KeyCode ~= key.Value then
+            return
+        end
+        if opts.Mode == "Hold" then
+            holding = true
+            toggle:Set(true)
+        else
+            toggle:Set(not toggle:Get())
+        end
+    end, toggle)
+    window:_listen("Ended", function(input)
+        if holding and input.KeyCode == key.Value then
+            holding = false
+            toggle:Set(false)
+        end
+    end, toggle)
+
+    function toggle:GetKey()
+        return key.Value
+    end
+    function toggle:SetKey(value, silent)
+        key:Set(value, silent)
+    end
+
+    render()
+    task.defer(fit)
+    if opts.Flag then
+        local flag = opts.KeyFlag or (opts.Flag .. "_Key")
+        Library.Flags[flag] = key
+        window:_flagCreated(flag, key)
+    end
 end
 
 function Tab:Slider(opts)
@@ -4241,6 +4372,55 @@ function Tab:Stepper(opts)
     render()
     task.defer(fitValue, true)
     return finishElement(self, opts, self_, frame, "Stepper")
+end
+
+-- A font of your own from .ttf links; call it before CreateWindow.
+--   Library:LoadFont({ Name = "MyFont", Regular = url, Medium = url, Bold = url })
+function Library:LoadFont(opts)
+    if type(writefile) ~= "function" or type(isfile) ~= "function" or type(getcustomasset) ~= "function" then
+        warn("[A7omic] custom fonts need writefile, isfile and getcustomasset")
+        return false
+    end
+    local name = tostring(opts.Name or "CustomFont"):gsub("[^%w_%-]", "_")
+    local ok, result = pcall(function()
+        if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder("A7omic") then
+            makefolder("A7omic")
+        end
+        local weights = {
+            { "Regular", 400, Enum.FontWeight.Regular },
+            { "Medium", 500, Enum.FontWeight.Medium },
+            { "Bold", 600, Enum.FontWeight.SemiBold },
+        }
+        local faces = {}
+        for _, weight in ipairs(weights) do
+            local path = "A7omic/" .. name .. "-" .. weight[1] .. ".ttf"
+            if not isfile(path) then
+                local data = game:HttpGet(opts[weight[1]] or opts.Regular)
+                local magic = data:sub(1, 4)
+                if magic ~= "\0\1\0\0" and magic ~= "OTTO" and magic ~= "true" then
+                    error(weight[1] .. " link is not a font file")
+                end
+                writefile(path, data)
+            end
+            table.insert(faces, { name = weight[1], weight = weight[2], style = "normal", assetId = getcustomasset(path) })
+        end
+        local family = "A7omic/" .. name .. ".json"
+        writefile(family, HttpService:JSONEncode({ name = name, faces = faces }))
+        local asset = getcustomasset(family)
+        local fonts = {}
+        for _, weight in ipairs(weights) do
+            fonts[weight[1]] = Font.new(asset, weight[3])
+        end
+        return fonts
+    end)
+    if not ok then
+        warn("[A7omic] font failed to load: " .. tostring(result))
+        return false
+    end
+    for key, font in pairs(result) do
+        Library.Fonts[key] = font
+    end
+    return true
 end
 
 -- Money helpers for stat cards.
@@ -16833,7 +17013,8 @@ end
 -- the feature list is off. Returns the card (or nil) and the feature refresh.
 function Window:_homeLinks(parent, opts, order)
     local links = {}
-    if opts.Discord then
+    -- With the Discord card shown, the plain link row would repeat it.
+    if opts.Discord and not opts._discordCard then
         table.insert(links, {
             Icon = opts.DiscordIcon or "message-circle",
             Title = opts.DiscordTitle or "Community",
@@ -17836,6 +18017,232 @@ function Window:_defaultHomePages()
     }
 end
 
+-- A small floating card with live rows. It stays up while the window is
+-- minimized and can be dragged.
+function Window:Watermark(opts)
+    opts = normalize(opts, { Name = "Title" })
+    local window = self
+    local card = create("Frame", {
+        Name = "Watermark",
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -12, 0, 64),
+        Size = UDim2.fromOffset(200, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundColor3 = Theme.Background,
+        BorderSizePixel = 0,
+        Active = true,
+        ZIndex = 25,
+        Parent = self.Gui,
+    })
+    corner(card, UDim.new(0, 10))
+    stroke(card)
+    padding(card, 12, 12, 9, 10)
+    create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 5), Parent = card })
+    label({
+        Size = UDim2.new(1, 0, 0, 16),
+        Text = opts.Name or "A7omic",
+        TextSize = 13,
+        FontFace = Fonts.Bold,
+        TextColor3 = Theme.Accent,
+        LayoutOrder = 0,
+        ZIndex = 26,
+        Parent = card,
+    })
+
+    local mark = {}
+    local count = 0
+    function mark:AddRow(rowOpts)
+        rowOpts = normalize(rowOpts, { Title = "Name" })
+        count = count + (1)
+        local frame = create("Frame", {
+            Size = UDim2.new(1, 0, 0, 15),
+            BackgroundTransparency = 1,
+            LayoutOrder = count,
+            ZIndex = 26,
+            Parent = card,
+        })
+        label({
+            Size = UDim2.new(0.4, 0, 1, 0),
+            Text = rowOpts.Name or "Row",
+            TextSize = 12,
+            TextColor3 = Theme.Muted,
+            ZIndex = 26,
+            Parent = frame,
+        })
+        local value = label({
+            Position = UDim2.fromScale(0.4, 0),
+            Size = UDim2.new(0.6, 0, 1, 0),
+            Text = tostring(rowOpts.Value or "-"),
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 26,
+            Parent = frame,
+        })
+        local row = {}
+        function row:Set(text)
+            value.Text = tostring(text)
+        end
+        function row:SetColor(color)
+            value.TextColor3 = color
+        end
+        function row:SetVisible(visible)
+            frame.Visible = visible == true
+        end
+        return row
+    end
+    function mark:SetVisible(visible)
+        card.Visible = visible == true
+    end
+    function mark:Destroy()
+        card:Destroy()
+    end
+
+    local dragging, startPoint, startPosition
+    card.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging, startPoint, startPosition = input, input.Position, card.Position
+        end
+    end)
+    self:_listen("Changed", function(input)
+        if dragging and (input == dragging or input.UserInputType == Enum.UserInputType.MouseMovement) then
+            local delta = input.Position - startPoint
+            card.Position = UDim2.new(startPosition.X.Scale, startPosition.X.Offset + delta.X,
+                startPosition.Y.Scale, startPosition.Y.Offset + delta.Y)
+        end
+    end)
+    self:_listen("Ended", function(input)
+        if input == dragging or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = nil
+        end
+    end)
+
+    -- Built-in live FPS and ping; Stats = false leaves them off.
+    if opts.Stats ~= false then
+        local fpsRow = mark:AddRow({ Name = "FPS" })
+        local pingRow = mark:AddRow({ Name = "Ping" })
+        task.spawn(function()
+            local frames = 0
+            local connection = RunService.Heartbeat:Connect(function()
+                frames = frames + (1)
+            end)
+            table.insert(window._connections, connection)
+            while card.Parent and not window._destroyed do
+                frames = 0
+                local began = os.clock()
+                task.wait(1)
+                fpsRow:Set(math.floor(frames / math.max(os.clock() - began, 0.001) + 0.5))
+                local ok, ping = pcall(function()
+                    return LocalPlayer:GetNetworkPing() * 1000
+                end)
+                pingRow:Set(ok and math.floor(ping + 0.5) .. " ms" or "-")
+            end
+            connection:Disconnect()
+        end)
+    end
+    return mark
+end
+
+-- The Discord card: server art, name and member counts from Discord's public
+-- invite API, plus a button that copies the invite link.
+function Window:_homeDiscord(parent, opts, order)
+    local invite = type(opts.Discord) == "string" and opts.Discord or ""
+    local code = invite:match("discord%.gg/([%w%-]+)") or invite:match("discord%.com/invite/([%w%-]+)")
+    if not code or opts.DiscordCard == false then
+        return nil
+    end
+    local window = self
+    local card = panelCard(parent, 0, order)
+    card.AutomaticSize = Enum.AutomaticSize.Y
+    padding(card, 12, 12, 12, 12)
+    create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = card })
+    local banner = create("ImageLabel", {
+        Size = UDim2.new(1, 0, 0, 74),
+        BackgroundTransparency = 1,
+        ScaleType = Enum.ScaleType.Crop,
+        Visible = false,
+        LayoutOrder = 1,
+        Parent = card,
+    })
+    corner(banner, UDim.new(0, 8))
+    local head = create("Frame", {
+        Size = UDim2.new(1, 0, 0, 40),
+        BackgroundTransparency = 1,
+        LayoutOrder = 2,
+        Parent = card,
+    })
+    local icon = create("ImageLabel", {
+        Size = UDim2.fromOffset(40, 40),
+        BackgroundColor3 = Theme.Surface3,
+        BorderSizePixel = 0,
+        Parent = head,
+    })
+    corner(icon, UDim.new(0, 10))
+    local name = label({
+        Position = UDim2.fromOffset(50, 3),
+        Size = UDim2.new(1, -50, 0, 17),
+        Text = opts.DiscordTitle or "Discord",
+        TextSize = 14,
+        FontFace = Fonts.Bold,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Parent = head,
+    })
+    local counts = label({
+        Position = UDim2.fromOffset(50, 22),
+        Size = UDim2.new(1, -50, 0, 14),
+        Text = "Loading...",
+        TextSize = 12,
+        TextColor3 = Theme.Muted,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Parent = head,
+    })
+    local copy = create("TextButton", {
+        Size = UDim2.new(1, 0, 0, 32),
+        BackgroundColor3 = Theme.Accent,
+        BorderSizePixel = 0,
+        Text = "Copy Invite",
+        TextColor3 = Theme.AccentDark,
+        TextSize = 13,
+        FontFace = Fonts.Bold,
+        AutoButtonColor = false,
+        LayoutOrder = 3,
+        Parent = card,
+    })
+    copy:SetAttribute("NoDrag", true)
+    corner(copy, UDim.new(0, 8))
+    copy.MouseButton1Click:Connect(function()
+        window:CopyToClipboard("https://discord.gg/" .. code, "Invite link copied")
+    end)
+
+    task.spawn(function()
+        local ok, data = pcall(function()
+            local body = game:HttpGet("https://discord.com/api/v9/invites/" .. code .. "?with_counts=true")
+            return HttpService:JSONDecode(body)
+        end)
+        local guild = ok and type(data) == "table" and data.guild
+        if not guild then
+            counts.Text = "Server info unavailable"
+            return
+        end
+        name.Text = tostring(guild.name)
+        counts.Text = string.format("%d online · %d members",
+            tonumber(data.approximate_presence_count) or 0, tonumber(data.approximate_member_count) or 0)
+        if guild.icon then
+            local image = downloadImage("https://cdn.discordapp.com/icons/" .. guild.id .. "/" .. guild.icon .. ".png?size=128")
+            if image then
+                icon.Image = image
+            end
+        end
+        if guild.banner then
+            local image = downloadImage("https://cdn.discordapp.com/banners/" .. guild.id .. "/" .. guild.banner .. ".png?size=512")
+            if image then
+                banner.Image, banner.Visible = image, true
+            end
+        end
+    end)
+    return card
+end
+
 function Window:_buildHome(opts)
     self._hideName = opts.HideName == true
     self._hideAvatar = opts.HideAvatar == true
@@ -17895,12 +18302,13 @@ function Window:_buildHome(opts)
     end
     local leftColumn, rightColumn = column(1), column(2)
     local refreshGame = self:_homeGame(leftColumn, 1)
+    opts._discordCard = self:_homeDiscord(rightColumn, opts, 0) ~= nil
     local linksCard, refreshFeatures = self:_homeLinks(rightColumn, opts, 1)
-    if not linksCard then
+    if not linksCard and not opts._discordCard then
         rightColumn:Destroy()
     end
     local function fitSplit()
-        local wide = linksCard ~= nil and split.AbsoluteSize.X / self.Scale.Scale >= 540
+        local wide = (linksCard ~= nil or opts._discordCard) and split.AbsoluteSize.X / self.Scale.Scale >= 540
         splitLayout.FillDirection = wide and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical
         local size = wide and UDim2.new(0.5, -5, 0, 0) or UDim2.new(1, 0, 0, 0)
         leftColumn.Size = size
